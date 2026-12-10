@@ -6,12 +6,15 @@
 <title>Secret Santa Trail</title>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <style>
-:root{--red:#b3261e;--green:#1e6b3a;--ink:#2b2b2b;--bg:#fbf6ee;--card:#fff;--line:#e6dccb}
+:root{--red:#c62828;--green:#1e6b3a;--ink:#2b2b2b;--bg:#14412d;--card:#fff;--line:#e6dccb;--gold:#ffd76a}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
-main{max-width:640px;margin:0 auto;padding:24px 16px 64px}
-h1{font-size:1.6rem;margin:.2rem 0 1rem;color:var(--red)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(circle at top,#1d5a3e 0%,var(--bg) 60%);color:#fff8ef;line-height:1.5;min-height:100vh;overflow-x:hidden}
+main{max-width:640px;margin:0 auto;padding:24px 16px 64px;position:relative;z-index:1}
+h1{font-size:1.6rem;margin:.2rem 0 1rem;color:var(--gold);text-shadow:0 2px 0 #7a1212}
+.card{background:var(--card);color:var(--ink);border:2px solid #f3d9a4;border-radius:14px;padding:18px;margin-bottom:14px;box-shadow:0 4px 0 #b71c1c}
+.snow{position:fixed;top:-12px;color:#fff;opacity:.85;pointer-events:none;z-index:0;animation-name:fall;animation-timing-function:linear;animation-iteration-count:infinite}
+@keyframes fall{to{transform:translateY(110vh)}}
+@media (prefers-reduced-motion:reduce){.snow{animation:none;display:none}}
 label{display:block;font-size:.85rem;font-weight:600;margin:10px 0 4px}
 input,textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
 textarea{min-height:70px;resize:vertical}
@@ -38,6 +41,7 @@ a.inline{color:var(--green)}
 </style>
 </head>
 <body>
+<div id="snow" aria-hidden="true"></div>
 <main>
   <h1>🎄 Secret Santa Trail</h1>
 
@@ -93,6 +97,22 @@ a.inline{color:var(--green)}
 </main>
 
 <script>
+// falling snow
+(function snowfall(){
+  const box = document.getElementById('snow');
+  const flakes = ['❄', '❅', '❆', '•'];
+  for (let i = 0; i < 40; i++) {
+    const s = document.createElement('span');
+    s.className = 'snow';
+    s.textContent = flakes[i % flakes.length];
+    s.style.left = Math.random() * 100 + 'vw';
+    s.style.fontSize = (8 + Math.random() * 14) + 'px';
+    s.style.animationDuration = (8 + Math.random() * 12) + 's';
+    s.style.animationDelay = (-Math.random() * 20) + 's';
+    box.appendChild(s);
+  }
+})();
+
 const enc = new TextEncoder(), dec = new TextDecoder();
 const $ = id => document.getElementById(id);
 const CLUES = 10;      // fixed number of clues

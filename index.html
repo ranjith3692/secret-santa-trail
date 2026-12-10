@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa Trail</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<style>
+:root{--red:#b3261e;--green:#1e6b3a;--ink:#2b2b2b;--bg:#fbf6ee;--card:#fff;--line:#e6dccb}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+main{max-width:640px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:1.6rem;margin:.2rem 0 1rem;color:var(--red)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+label{display:block;font-size:.85rem;font-weight:600;margin:10px 0 4px}
+input,textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+textarea{min-height:70px;resize:vertical}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;background:var(--green);color:#fff;text-decoration:none;display:inline-block}
+button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.msg{margin-top:10px;font-weight:600}
+.ok{color:var(--green)}
+.bad{color:var(--red)}
+.muted{color:#6b6b6b;font-size:.9rem}
+.qr svg{width:240px;height:auto;background:#fff;padding:8px;border-radius:10px;display:block}
+.hidden{display:none !important}
+.link{word-break:break-all;font-family:ui-monospace,Menlo,monospace;font-size:.78rem;background:#f4efe6;padding:8px;border-radius:8px}
+.stage-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;color:var(--green)}
+.reward{font-size:.85rem;background:#fff1c9;color:#6b4e00;padding:2px 10px;border-radius:999px;font-weight:700}
+.clue{font-size:1.15rem;background:#fff8e1;border-left:4px solid var(--red);padding:14px;border-radius:8px;margin:12px 0;white-space:pre-wrap}
+.gate{font-size:1.05rem;padding:14px;border-radius:8px;margin:12px 0}
+.gate.fail{background:#fbe9e7;color:var(--red);border-left:4px solid var(--red)}
+.gate.wait{background:#eef3fb;color:#24476b;border-left:4px solid #24476b}
+.gate.done{background:#eef7ef;color:var(--green);border-left:4px solid var(--green)}
+.stage{margin-bottom:12px}
+.counter{font-size:1rem;font-weight:700;margin-top:12px;color:#6b4e00}
+a.inline{color:var(--green)}
+</style>
+</head>
+<body>
+<main>
+  <h1>🎄 Secret Santa Trail</h1>
+
+  <!-- ORGANIZER -->
+  <section id="organizer" class="hidden">
+    <p class="muted">Ten clues, one per day with Sundays skipped. Each clue opens on its day and is marked missed if it isn't answered correctly by the end of that day. Everything is stored inside the link. Answers are kept in the link so a missed clue's answer can be shown the next day, so anyone with the link can read them. Treat the trail as honour-based.</p>
+    <div class="card">
+      <label for="title">Trail name</label>
+      <input id="title" placeholder="e.g. Ranjith's Secret Santa Hunt">
+      <label for="startDate">Day 1 (first day)</label>
+      <input id="startDate" type="date">
+    </div>
+    <div id="stages"></div>
+    <div class="row">
+      <button id="generate">Generate link</button>
+    </div>
+    <div id="orgErr" class="msg bad"></div>
+
+    <div id="output" class="card hidden" style="margin-top:14px">
+      <label>Start link (send this to the first player)</label>
+      <div class="link" id="startLink"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="ghost" id="copy">Copy link</button>
+        <a class="inline" id="openStart" href="#">Open trail</a>
+      </div>
+      <div class="qr" id="startQr" style="margin-top:12px"></div>
+      <p class="muted" id="sizeNote"></p>
+    </div>
+  </section>
+
+  <!-- CLUE PAGE -->
+  <section id="clue" class="hidden">
+    <div class="card">
+      <div class="stage-head"><span id="clueTitle"></span><span id="clueMeta" class="muted"></span></div>
+      <p id="prevNote" class="msg bad hidden"></p>
+      <div id="clueGate" class="gate hidden"></div>
+      <div id="clueBody">
+        <div class="clue" id="clueText"></div>
+        <div id="answerRow">
+          <label for="answer">Your answer</label>
+          <div class="row">
+            <input id="answer" autocomplete="off" style="flex:1" placeholder="Type your answer">
+            <button id="check">Check</button>
+          </div>
+          <div id="clueResult" class="msg"></div>
+        </div>
+        <div id="nextRow" class="row hidden" style="margin-top:12px"><a class="btn" id="nextBtn" href="#">Next clue →</a></div>
+        <p id="finalMsg" class="ok hidden">That was the last clue. Merry Christmas! 🎁</p>
+      </div>
+      <p class="counter" id="counter"></p>
+    </div>
+  </section>
+</main>
+
+<script>
+const enc = new TextEncoder(), dec = new TextDecoder();
+const $ = id => document.getElementById(id);
+const CLUES = 10;      // fixed number of clues
+const REWARD = 50;     // rupees per correct answer
+
+// ---------- encoding helpers (URL-safe base64) ----------
+function b64u(bytes){
+  let s = ''; for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function unb64u(str){
+  let s = str.replace(/-/g,'+').replace(/_/g,'/');
+  while (s.length % 4) s += '=';
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+const base = () => location.href.split('#')[0];
+const norm = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+// ---------- day windows (player's local clock) ----------
+// Sundays are skipped: a Sunday start moves to Monday, and each clue advances by one non-Sunday day.
+function dayStart(ymd, n){
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (dt.getDay() === 0) dt.setDate(dt.getDate() + 1);
+  let k = 0;
+  while (k < n) { dt.setDate(dt.getDate() + 1); if (dt.getDay() !== 0) k++; }
+  return dt;
+}
+const fmtDay = dt => dt.toLocaleDateString(undefined, { weekday:'long', day:'numeric', month:'long' });
+const doneKey = (blob, idx) => 'sst:' + blob.slice(0, 40) + ':' + idx;
+function isDone(blob, idx){
+  try { return localStorage.getItem(doneKey(blob, idx)) === '1'; } catch (e) { return false; }
+}
+function markDone(blob, idx){
+  try { localStorage.setItem(doneKey(blob, idx), '1'); } catch (e) {}
+}
+// 'upcoming' | 'active' | 'done' | 'failed'
+function statusOf(game, blob, idx){
+  if (isDone(blob, idx)) return 'done';
+  const now = new Date();
+  if (now < dayStart(game.d, idx)) return 'upcoming';
+  if (now < dayStart(game.d, idx + 1)) return 'active';
+  return 'failed';
+}
+function counterText(game, blob){
+  let n = 0;
+  for (let i = 0; i < game.r.length; i++) if (isDone(blob, i)) n++;
+  return `Correct answers: ${n} of ${game.r.length} · ₹${n * REWARD} earned`;
+}
+
+// ---------- QR ----------
+function qrSvg(text){
+  if (typeof qrcode !== 'function') return '<p class="muted">QR library did not load. Check your connection.</p>';
+  try { const q = qrcode(0, 'L'); q.addData(text); q.make(); return q.createSvgTag(4, 4); }
+  catch (e) { return '<p class="bad">Link too long for a QR code. Shorten the clues.</p>'; }
+}
+
+// ---------- routing ----------
+function show(id){
+  for (const s of ['organizer','clue']) $(s).classList.toggle('hidden', s !== id);
+}
+function route(){
+  const h = location.hash.slice(1);
+  try {
+    if (h.startsWith('g.')) {
+      const [, blob, idx] = h.split('.');
+      return showClue(blob, Number(idx));
+    }
+  } catch (e) {
+    $('orgErr').textContent = 'This link looks broken. Ask the organizer for a fresh one.';
+    return show('organizer');
+  }
+  show('organizer');
+}
+window.addEventListener('hashchange', route);
+
+// ---------- organizer ----------
+const stagesEl = $('stages');
+function renumber(){
+  [...stagesEl.children].forEach((el, i) => el.querySelector('.num').textContent = 'Clue ' + (i + 1));
+}
+function addStage(clue = '', answer = ''){
+  const div = document.createElement('div');
+  div.className = 'card stage';
+  div.innerHTML = `
+    <div class="stage-head"><span class="num"></span><span class="reward">₹${REWARD}</span></div>
+    <label>Clue (the riddle the player solves)</label>
+    <textarea class="c" placeholder="e.g. I'm the name that means 'king' in Greek."></textarea>
+    <label>Answer (one word or short phrase)</label>
+    <input class="a" autocomplete="off" placeholder="e.g. piano">`;
+  div.querySelector('.c').value = clue;
+  div.querySelector('.a').value = answer;
+  stagesEl.appendChild(div);
+  renumber();
+}
+{
+  const d = new Date();
+  $('startDate').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+$('generate').onclick = () => {
+  const err = $('orgErr');
+  err.textContent = '';
+  const cards = [...stagesEl.querySelectorAll('.stage')].map(el => ({
+    c: el.querySelector('.c').value.trim(),
+    a: el.querySelector('.a').value.trim()
+  }));
+  if (!$('startDate').value) { err.textContent = 'Pick the first day.'; return; }
+  const bad = cards.findIndex(s => !s.c || !norm(s.a));
+  if (bad >= 0) { err.textContent = `Clue ${bad + 1} needs a clue and an answer.`; return; }
+
+  const blob = b64u(enc.encode(JSON.stringify({ t: $('title').value.trim(), d: $('startDate').value, r: cards })));
+  const start = `${base()}#g.${blob}.0`;
+  $('startLink').textContent = start;
+  $('openStart').href = start;
+  $('startQr').innerHTML = qrSvg(start);
+  $('sizeNote').textContent = `Ready. ${CLUES} clues, ₹${REWARD} per correct answer, total ₹${CLUES * REWARD}. Link length: ${start.length} characters.`;
+  $('output').classList.remove('hidden');
+};
+
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('startLink').textContent); $('copy').textContent = 'Copied!'; }
+  catch (e) { $('copy').textContent = 'Copy failed, select the link'; }
+  setTimeout(() => $('copy').textContent = 'Copy link', 1800);
+};
+
+// ---------- clue page ----------
+function showClue(blob, idx){
+  const game = JSON.parse(dec.decode(unb64u(blob)));
+  const rec = game.r[idx];
+  if (!rec) throw new Error('no clue');
+  show('clue');
+  $('clueTitle').textContent = game.t || 'Secret Santa Trail';
+  $('clueMeta').textContent = `Clue ${idx + 1} of ${game.r.length} · ₹${REWARD}`;
+  $('clueText').textContent = rec.c;
+  $('answer').value = '';
+  $('clueResult').textContent = '';
+  $('counter').textContent = counterText(game, blob);
+
+  const prevNote = $('prevNote');
+  prevNote.classList.add('hidden');
+  if (idx > 0 && statusOf(game, blob, idx - 1) === 'failed') {
+    prevNote.textContent = `Clue ${idx} was missed. Its answer was: ${game.r[idx - 1].a}`;
+    prevNote.classList.remove('hidden');
+  }
+
+  const st = statusOf(game, blob, idx);
+  const gate = $('clueGate');
+  gate.className = 'gate hidden';
+  $('clueBody').classList.toggle('hidden', st === 'upcoming' || st === 'failed');
+  $('answerRow').classList.toggle('hidden', st !== 'active');
+  const hasNext = idx + 1 < game.r.length;
+  $('nextRow').classList.toggle('hidden', st !== 'done' || !hasNext);
+  $('finalMsg').classList.toggle('hidden', st !== 'done' || hasNext);
+  $('nextBtn').href = `#g.${blob}.${idx + 1}`;
+
+  if (st === 'upcoming') {
+    gate.className = 'gate wait';
+    gate.textContent = `Clue ${idx + 1} opens on ${fmtDay(dayStart(game.d, idx))}. Come back then.`;
+  } else if (st === 'failed') {
+    gate.className = 'gate fail';
+    gate.textContent = `Missed. Clue ${idx + 1}'s day ended without a correct answer. The answer was: ${rec.a}`;
+  } else if (st === 'done') {
+    gate.className = 'gate done';
+    gate.textContent = `Correct! Clue ${idx + 1} completed. ₹${REWARD} earned.`;
+  }
+
+  const check = () => {
+    if (statusOf(game, blob, idx) !== 'active') return;
+    if (norm($('answer').value) === norm(rec.a)) {
+      markDone(blob, idx);
+      showClue(blob, idx);
+      return;
+    }
+    $('clueResult').className = 'msg bad';
+    $('clueResult').textContent = 'Not quite. Have another look at the clue.';
+  };
+  $('check').onclick = check;
+  $('answer').onkeydown = e => { if (e.key === 'Enter') check(); };
+}
+
+// ---------- start ----------
+for (let i = 0; i < CLUES; i++) addStage();
+route();
+</script>
+</body>
+</html>

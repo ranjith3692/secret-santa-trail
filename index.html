@@ -7,7 +7,7 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <style>
 :root{--red:#c62828;--green:#1e6b3a;--ink:#2b2b2b;--bg:#14412d;--card:#fff;--line:#e6dccb;--gold:#ffd76a}
-*{box-sizing:border-box}
+*{box-sizing:border-box}h
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(circle at top,#1d5a3e 0%,var(--bg) 60%);color:#fff8ef;line-height:1.5;min-height:100vh;overflow-x:hidden}
 main{max-width:640px;margin:0 auto;padding:24px 16px 64px;position:relative;z-index:1}
 h1{font-size:1.6rem;margin:.2rem 0 1rem;color:var(--gold);text-shadow:0 2px 0 #7a1212}
@@ -266,8 +266,8 @@ function showClue(blob, idx){
   $('clueBody').classList.toggle('hidden', st === 'upcoming' || st === 'failed');
   $('answerRow').classList.toggle('hidden', st !== 'active');
   const hasNext = idx + 1 < game.r.length;
-  $('nextRow').classList.toggle('hidden', st !== 'done' || !hasNext);
-  $('finalMsg').classList.toggle('hidden', st !== 'done' || hasNext);
+  $('nextRow').classList.toggle('hidden', st === 'upcoming' || st === 'active' || !hasNext);
+  $('finalMsg').classList.toggle('hidden', (st !== 'done' && st !== 'failed') || hasNext);
   $('nextBtn').href = `#g.${blob}.${idx + 1}`;
 
   if (st === 'upcoming') {

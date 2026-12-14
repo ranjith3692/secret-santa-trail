@@ -263,7 +263,7 @@ function showClue(blob, idx){
   const st = statusOf(game, blob, idx);
   const gate = $('clueGate');
   gate.className = 'gate hidden';
-  $('clueBody').classList.toggle('hidden', st === 'upcoming' || st === 'failed');
+  $('clueBody').classList.toggle('hidden', st === 'upcoming'); $('clueText').classList.toggle('hidden', st === 'failed');
   $('answerRow').classList.toggle('hidden', st !== 'active');
   const hasNext = idx + 1 < game.r.length;
   $('nextRow').classList.toggle('hidden', st === 'upcoming' || st === 'active' || !hasNext);
